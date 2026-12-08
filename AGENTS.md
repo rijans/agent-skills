@@ -108,3 +108,18 @@ Before committing and publishing any new or updated skill:
        rm -rf /tmp/skills-publish-ping
      ```
    - Note: `skills.sh` caches rendered `SKILL.md` previews and security audit badges asynchronously; while `npx skills add` immediately pulls the latest GitHub `HEAD` commit, the web UI and Snyk/Socket badges may take a background refresh cycle to update.
+
+
+---
+
+## 6. Task → Skill Auto-Router & Reuse-First
+
+Global `engineering-guardrails` enforces **No "Yes Sir" / Stop & Negotiate** and the **Standing Delivery Loop**. Load matching installed skills per task:
+
+| Task Type | Installed Skills | Purpose |
+| --- | --- | --- |
+| Authoring / editing skills | `write-a-skill`, `skill-creator`, `agy-customizations` | Progressive disclosure, router structure, frontmatter rules |
+| Prose / SEO / docs quality | `humanize-text`, `documentation`, `context7-mcp` | Natural copy, 150-char SEO rule, live upstream refs |
+| Security / Snyk W011 / manifest audit | `review-security`, `review-bugbot`, `verification-before-completion` | Zero secrets, W011 defense, `validate-skills.mjs` parity |
+
+- **Reuse-First Targets:** Inspect existing `skills/<skill-name>/SKILL.md`, `eval.md`, `references/`, `scripts/validate-skills.mjs`, and `skills.sh.json` before creating new templates or manifest fields.
