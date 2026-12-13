@@ -49,14 +49,25 @@ Read this reference for **Route 1 (Explain, Audit, or Review)**, **Route 6 (Vali
 
 ---
 
+### E. Tasks, Schedules, `cache` & `kv` Symptoms
+
+| Symptom | Likely Root Cause(s) | How to Diagnose | Safe Fix |
+| :--- | :--- | :--- | :--- |
+| **`TaskError: TASK_NOT_FOUND` on `tasks.enqueue`** | Task file `tgcloud/tasks/<name>.js` was not pushed yet (`tasks.enqueue` always invokes deployed tasks). | Run `npx tgcloud status` or `npx tgcloud diff` to see unpushed `tasks/` files. | Run `npx tgcloud push` (or `npx tgcloud push tasks/<name>`) before testing `tasks.enqueue`. |
+| **`TaskError: AT_MILLISECONDS` or `LIMIT_EXCEEDED`** | 1. Passed `Date.now()` (milliseconds) to `{ at }` instead of unix seconds (`Math.floor(Date.now() / 1000)` or `Date`).<br>2. Scheduled >24h ahead or >10 `tasks.enqueue` calls in one invocation. | Inspect `{ at }` / `{ delay }` calculation and loops calling `tasks.enqueue`. | Pass unix seconds or a `Date` within 24h; batch work (e.g., 25 items/run) instead of 1 task per item. |
+| **Scheduled task never fires or stopped after deploy** | 1. Targeted push (`npx tgcloud push handlers/...`) does not deploy `schedules`.<br>2. Schedule omitted from `"schedules"` block in `tgcloud.jsonc`.<br>3. Previous run is still pending/running (ticks skip, never pile up). | Run `npx tgcloud tasks` and `npx tgcloud diff`. | Run a full `npx tgcloud push` (no file args) so `tgcloud.jsonc` `schedules` sync; keep scheduled tasks short and hand heavy work to `tasks.enqueue`. |
+| **`KvError` / `CacheError` (`LIMIT_EXCEEDED`, `INVALID_REQUEST`, `RATE_LIMITED`)** | Key >128 chars or invalid chars (not `[A-Za-z0-9_.-:/]`), JSON >64 KB, `ttl` >30 days, `kv` storage full, or too many `list`/`entries`/`{ consistent: true }` calls. | Inspect `err.type` and `err.parameters` (`limit`, `retry_after`). | Keep keys concise and valid; store large/searchable data in SQLite; avoid `{ consistent: true }` on hot paths and skip/retry later on `RATE_LIMITED`. |
+
+---
+
 ## 2. Comprehensive Code & Security Audit Checklist (Route 1)
 
 When asked to review or audit an existing Telegram Serverless repository, systematically inspect and report findings across these 5 dimensions:
 
 1. **Isolation & Module Boundaries**:
-   - Are any files in `tgcloud/` importing npm packages, Node builtins (`fs`, `Buffer`, `process.env`), or frontend files outside `tgcloud/`?
+   - Are any files in `tgcloud/` importing npm packages, Node builtins (`fs`, `Buffer`, `process.env`, `setTimeout`), or frontend files outside `tgcloud/`?
    - Do all relative imports in `tgcloud/` include the `.js` extension?
-   - Are `tgcloud/handlers/` and `tgcloud/endpoints/` flat directories with valid module names?
+   - Are `tgcloud/handlers/`, `tgcloud/endpoints/`, and `tgcloud/tasks/` flat directories with valid module names?
 2. **Authorization & IDOR Prevention (Critical)**:
    - Do any endpoints in `tgcloud/endpoints/` trust `input.userId` instead of `ctx.initData.user.id`?
    - Do `SELECT`, `UPDATE`, and `DELETE` queries in endpoints and handlers include an ownership filter (`eq(table.userId, callerId)`) alongside the record primary key?

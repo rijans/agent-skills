@@ -15,20 +15,22 @@ All commands below assume the already-installed project-local CLI (`npx tgcloud 
 | Command | Network Call? | Local Files / State Effect | Cloud / Live Bot Effect |
 | :--- | :--- | :--- | :--- |
 | `tgcloud diff [target...]` | **No** (100% offline) | Reads local working files & cached `.tgcloud/` snapshot | None |
-| `tgcloud status` | **Conditional!** Calls `GET /webhook` if token exists | Reads local working files & cached `.tgcloud/` snapshot | None (read-only webhook check; silently ignores network errors) |
-| `tgcloud fetch` | **Yes** | Updates cached cloud snapshot inside `.tgcloud/` (preserves working files) | None (reads deployed modules/revision) |
-| `tgcloud run <module> [input] [--ctx <ctx>]` | **Yes** | Reads local `tgcloud/` modules | **Executes in live cloud sandbox!** Can mutate live DB, send real Bot API messages, and call external APIs (does not publish code) |
-| `tgcloud push [target...] [--force]` | **Yes** | Updates cached `.tgcloud/` snapshot on success | **Publishes modules and/or static files to production** (full push deletes remote modules missing locally) |
+| `tgcloud status` | **Conditional!** Calls `GET /webhook` if token exists | Reads local working files & cached `.tgcloud/` snapshot; checks schedule diff & task counters | None (read-only webhook check; silently ignores network errors) |
+| `tgcloud fetch` | **Yes** | Updates cached cloud snapshot inside `.tgcloud/` (preserves working files) | None (reads deployed modules/revision/schedules) |
+| `tgcloud run <module> [input] [--ctx <ctx>]` | **Yes** | Reads local `tgcloud/` modules | **Executes in live cloud sandbox!** Can mutate live DB/KV/cache, enqueue **deployed** tasks, send real Bot API messages, and call external APIs (does not publish code) |
+| `tgcloud push [target...] [--force]` | **Yes** | Updates cached `.tgcloud/` snapshot on success | **Publishes modules, `schedules`, and/or static files to production** (full push deletes remote modules missing locally and syncs `schedules` block) |
 | `tgcloud migrate [--dry-run] [--local] [--safe] [--yes]` | **Yes** | Reads deployed (or `--local`) `schema.js` | `--dry-run` inspects live DB; other modes **modify live SQLite tables/indexes** |
-| `tgcloud pull [target...]` | **Yes** | **Overwrites local `tgcloud/` working files** with deployed cloud versions (leaves static build folder untouched) | None |
+| `tgcloud pull [target...]` | **Yes** | **Overwrites local `tgcloud/` working files** with deployed cloud versions (leaves static build folder untouched; prompts before updating `schedules` in `tgcloud.jsonc`) | None |
 | `tgcloud reset [target...]` | **No** (offline) | **Discards local `tgcloud/` edits**, restoring from the last cached `.tgcloud/` snapshot (leaves static build folder untouched) | None |
 | `tgcloud webhook` | **Yes** | None | None (inspects live Bot API webhook status, `allowed_updates`, pending count, last error) |
 | `tgcloud webhook sync [--drop-pending]` | **Yes** | None | **Reconfigures live bot webhook routing & `allowed_updates`** (`--drop-pending` permanently deletes queued updates!) |
+| `tgcloud tasks` | **Yes** | None | None (displays pending/running queue counters and deployed cron schedules with next UTC run time) |
+| `tgcloud tasks sync` | **Yes** | None | **Switches task execution to the environment the CLI is connected to** (`status` warns if another environment owns tasks) |
 | `tgcloud upgrade [--dry-run]` | **No** | Moves legacy root `schema.js`, `handlers/`, `lib/` into `tgcloud/` | None |
 
 ### Crucial Nuance: `status` Is Not Strictly Offline
 
-In `@tgcloud/cli@0.2.0`, running `npx tgcloud status` checks whether a saved token or `TGCLOUD_TOKEN` is present and, if so, makes an authenticated `GET /webhook` request (silently swallowing network errors if offline).
+In `@tgcloud/cli@0.2.0+` (including `0.3.0`), running `npx tgcloud status` checks whether a saved token or `TGCLOUD_TOKEN` is present and, if so, makes an authenticated `GET /webhook` request (silently swallowing network errors if offline).
 - Therefore, **if the user requests a strictly offline inspection**, use `npx tgcloud diff` and direct file reads—do **not** run `npx tgcloud status`, and never delete `.tgcloud/` credentials just to force `status` offline.
 
 ---
@@ -45,7 +47,7 @@ Match your validation method to the user's authorized scope:
    ```
    *(Run `node --check` on every changed `.js` file inside `tgcloud/` to catch syntax errors before any cloud call. Note: `node --check` only parses syntax; it does not resolve `'sdk'` imports.)*
 2. **Contract & Layout Audit**:
-   - Verify `tgcloud/handlers/` and `tgcloud/endpoints/` are flat, `tgcloud/lib/` imports end in `.js`, no `.references()` exist in `schema.js`, and every `db` query awaits its terminal.
+   - Verify `tgcloud/handlers/`, `tgcloud/endpoints/`, and `tgcloud/tasks/` are flat, `tgcloud/lib/` imports end in `.js`, no `.references()` exist in `schema.js`, and every `db` query awaits its terminal.
 3. **Offline Diff**:
    ```bash
    npx tgcloud diff
@@ -69,12 +71,16 @@ npx tgcloud run handlers/message '{ chat: { id: 123456 }, text: "ping" }' \
 # Test a Mini App endpoint with synthetic verified user context (ctx.initData)
 npx tgcloud run endpoints/getProfile '{}' \
   --ctx '{ initData: { user: { id: 123456, first_name: "Alice" } } }'
+
+# Test a background task locally against cloud runtime (bypasses queue; pass --ctx if reading ctx.task)
+npx tgcloud run tasks/sendReminder '{ chatId: 123456, text: "hi" }' \
+  --ctx '{ task: { name: "sendReminder" } }'
 ```
 
 **Rules for `tgcloud run`**:
-- **Always use the qualified module path** (`handlers/message`, `endpoints/getProfile`) because bare names are ambiguous if both `handlers/foo.js` and `endpoints/foo.js` exist.
+- **Always use the qualified module path** (`handlers/message`, `endpoints/getProfile`, `tasks/sendReminder`) because bare names are ambiguous if identically named files exist across directories.
 - Both `[input]` and `--ctx <ctx>` accept **JSON5** and **must evaluate to JSON objects** (`{...}`), not arrays, primitives, or `null`.
-- **Side Effects Warning**: `tgcloud run` bundles your current local `tgcloud/` files and runs them in Telegram's cloud against your **real database and real Bot API**. If your handler calls `api.sendMessage({ chat_id: 123456, ... })` or `db.delete(...)`, that message is actually sent and those rows are actually deleted!
+- **Side Effects Warning**: `tgcloud run` bundles your current local `tgcloud/` files and runs them in Telegram's cloud against your **real database, `kv`, `cache`, task queue, and real Bot API**. A `tasks.enqueue` call inside `run` puts a real task into the queue (which will execute the **deployed** task code, not local unpushed code!).
 - **Synthetic Context Limitation**: Passing `--ctx '{ initData: { user: { id: 123 } } }'` bypasses platform signature checks so you can test endpoint logic. It **does not** prove that an unauthenticated browser call would be rejected (the platform enforces that automatically on real Mini App calls).
 
 ---
@@ -89,17 +95,17 @@ npx tgcloud run endpoints/getProfile '{}' \
      ```bash
      npx tgcloud push schema handlers/message lib/format
      ```
-     Uploads only the named modules; never deletes other remote modules and leaves static Mini App files untouched.
+     Uploads only the named modules; never deletes other remote modules and leaves `schedules` and static Mini App files untouched.
    - **Static-Only Push**:
      ```bash
      npm run build
      npx tgcloud push dist   # where "dist" matches static.source in tgcloud.jsonc
      ```
-   - **Full Project Push** (mirrors local `tgcloud/` + `static.source`):
+   - **Full Project Push** (mirrors local `tgcloud/` + `schedules` + `static.source`):
      ```bash
      npx tgcloud push
      ```
-     **Warning**: A full push **deletes** any remote module that is absent from your local `tgcloud/` directory! Never run a full push from an incomplete or freshly initialized folder against an existing production bot without `pull`ing first.
+     **Warning**: A full push **deletes** any remote module that is absent from your local `tgcloud/` directory, and syncs `"schedules"` in `tgcloud.jsonc` as the **full set** (omitted schedules are stopped; `"schedules": {}` stops all; omitting the `"schedules"` key leaves deployed schedules untouched). Never run a full push from an incomplete or freshly initialized folder against an existing production bot without `pull`ing first.
 3. **Database Sequencing**:
    - If new handlers or endpoints depend on new tables/columns in `tgcloud/schema.js`:
      1. `npx tgcloud push schema`

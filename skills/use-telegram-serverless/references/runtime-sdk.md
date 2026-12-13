@@ -1,4 +1,4 @@
-# Runtime & SDK Reference (`sdk`, `sdk/api`, `sdk/fetch`)
+# Runtime & SDK Reference (`sdk`, `sdk/api`, `sdk/fetch`, `sdk/cache`, `sdk/kv`, `sdk/tasks`)
 
 Read this reference for **Route 3 (Build or Modify a Bot)**, **Route 9 (Full-Stack Build)**, or when reviewing backend modules in **Route 1**.
 
@@ -17,10 +17,11 @@ Telegram Serverless executes backend code in a lightweight, isolated **V8 sandbo
 | :--- | :--- | :--- |
 | **Module System** | Standard ES Modules (`import` / `export`) | Do not use CommonJS (`require`, `module.exports`). |
 | **Local Imports** | Relative paths inside `tgcloud/` **must** end with `.js` (`import { fmt } from '../lib/fmt.js'`) | Bare paths (`../lib/fmt`) or importing outside `tgcloud/` will fail. |
-| **SDK Imports** | `sdk`, `sdk/db`, `sdk/api`, `sdk/fetch` | Do not import `npm` packages in `tgcloud/`; there is no runtime `node_modules`. |
+| **SDK Imports** | `sdk`, `sdk/db`, `sdk/api`, `sdk/fetch`, `sdk/cache`, `sdk/kv`, `sdk/tasks` | Do not import `npm` packages in `tgcloud/`; there is no runtime `node_modules`. |
 | **Binary Data** | Standard `Uint8Array`, `ArrayBuffer`, `TextEncoder`, `TextDecoder` | Do not use Node's `Buffer` (`Buffer.from` does not exist). |
 | **Filesystem & OS** | None (ephemeral isolate) | Do not import `fs`, `path`, `os`, `child_process`, or `process`. |
-| **State Persistence** | SQLite via `db` from `sdk` | Global variables in a module do **not** reliably persist across invocations. |
+| **State Persistence** | SQLite via `db` (`sdk/db`), persistent `kv` (`sdk/kv`), volatile `cache` (`sdk/cache`) | Global variables in a module do **not** reliably persist across invocations. |
+| **Timers & Delays** | Background tasks (`sdk/tasks`, `tgcloud/tasks/*.js`) & `schedules` in `tgcloud.jsonc` | `setTimeout` and `setInterval` do **not** exist in the isolate runtime. |
 | **Environment Vars** | None documented at runtime (`TGCLOUD_TOKEN` is CLI-only) | Do not use `process.env` or invent `sdk.secrets`. |
 
 ---
@@ -234,7 +235,100 @@ export async function fetchWeather(city) {
 
 ---
 
-## 6. Logging (`console`)
+## 6. Key-Value Stores (`cache` & `kv` from `sdk`, `sdk/cache`, `sdk/kv`)
+
+`cache` and `kv` provide fast schema-free key-value storage with separate key spaces:
+
+```js
+import { cache, kv, CacheError, KvError } from 'sdk';
+// or submodule imports:
+import { cache, CacheError } from 'sdk/cache';
+import { kv, KvError } from 'sdk/kv';
+```
+
+| Store | Persistence & Eviction | Best For |
+| :--- | :--- | :--- |
+| **`cache`** | Volatile — fastest, may drop keys at any time (LRU eviction when full; max 30 days without `ttl`). Code must handle `null` misses. | Cached API responses, rate-limit counters, short-lived locks |
+| **`kv`** | Persistent — faster than SQLite; keeps values until deleted or `ttl` expires (forever without `ttl`). Throws `KvError` (`LIMIT_EXCEEDED`) when storage is full. | Dialog session state, per-chat settings, critical counters |
+
+### Keys, Values & TTL Rules
+
+- **Keys**: String of 1–128 chars from `A-Z a-z 0-9 _ - . : /`.
+- **Values**: Any JSON-serializable value up to **64 KB** as JSON text (`null`, `undefined`, `NaN`, `Infinity`, `Uint8Array`, `Map`, `Set` are rejected).
+- **`ttl`**: Integer seconds from `1` to `2,592,000` (30 days). Every write sets `ttl` anew; writing without `ttl` removes an existing expiration (`incr` on an existing key preserves its TTL).
+
+### Shared Methods (`cache` & `kv`)
+
+- `get(key)` $\rightarrow$ value or `null`
+- `getMany(keys)` $\rightarrow$ array in order of `keys` (`null` for missing; max 100 keys)
+- `set(key, value, { ttl }?)` $\rightarrow$ always writes (`true`)
+- `add(key, value, { ttl }?)` $\rightarrow$ **atomic** insert-if-absent (`true` if written)
+- `replace(key, value, { ttl }?)` $\rightarrow$ **atomic** update-if-exists (`true` if written)
+- `delete(key)` $\rightarrow$ `true` if key existed
+- `incr(key, delta = 1, { ttl, create }?)` $\rightarrow$ **atomic** integer increment (`create: false` returns `null` when missing; cannot combine `ttl` with `create: false`)
+- `decr(key, delta = 1)` $\rightarrow$ **atomic** decrement (`null` if missing; may go negative)
+- `compareAndSwap(key, expected, value, { ttl }?)` $\rightarrow$ **atomic** CAS returning `{ ok, value }` (`expected: null` inserts only if absent)
+- **Big integers (`2^53 - 1`)**: Pass `{ bigint: true }` to `get`, `getMany`, `incr`, `decr`, `compareAndSwap`, or `entries` to preserve 64-bit integer precision as `BigInt`.
+
+### `kv`-Only Methods (`list`, `entries`, `{ consistent: true }`)
+
+```js
+// Lexicographic key listing (up to 1000 keys/page)
+let cursor = null;
+do {
+  const page = await kv.list({ prefix: 'state:', limit: 1000, cursor });
+  cursor = page.cursor;
+} while (cursor !== null);
+
+// Entries with values (up to 100/page)
+const { entries } = await kv.entries({ prefix: 'order:open:' });
+
+// Consistent read (ordinary kv reads may briefly lag a recent write)
+const fresh = await kv.get(key, { consistent: true });
+```
+
+### Error Handling (`CacheError`, `KvError`)
+
+A miss returns `null` or `false`. Store refusals throw `CacheError` or `KvError` with `.type` (`LIMIT_EXCEEDED`, `INVALID_REQUEST`, `NOT_A_NUMBER`, `RATE_LIMITED` with `parameters.retry_after`, `UNAVAILABLE`), `.description`, and `.parameters`.
+
+---
+
+## 7. Background Tasks (`tgcloud/tasks/<name>.js` & `sdk/tasks`)
+
+`tgcloud/tasks/` is **flat** (one level only). Each file exports a `default async function (input, ctx)` invoked outside any update or Mini App request:
+
+```js
+// tgcloud/tasks/sendReminder.js
+import { api } from 'sdk';
+
+export default async function (input, ctx) {
+  // ctx.task = { name, enqueued_at, run_at } (unix seconds)
+  // For scheduled runs, ctx.task.schedule = { name, time }
+  await api.sendMessage({ chat_id: input.chatId, text: input.text });
+}
+```
+
+### Enqueuing Tasks (`tasks.enqueue`)
+
+```js
+import { tasks, TaskError } from 'sdk'; // or 'sdk/tasks'
+
+await tasks.enqueue('sendReminder', { chatId, text });                    // ASAP
+await tasks.enqueue('sendReminder', { chatId, text }, { delay: 3600 });   // seconds
+await tasks.enqueue('sendReminder', { chatId, text }, { at: message.date + 86400 }); // unix seconds or Date
+```
+
+- **Contract & Limits**:
+  - `name` must match an **already deployed** task (`TASK_NOT_FOUND` otherwise).
+  - `input` must be a JSON plain object (`{}` default).
+  - `delay` is integer seconds $\ge 0$; `at` is **unix seconds** or `Date` (passing `Date.now()` ms throws `TaskError` with `AT_MILLISECONDS`). Do not pass both `delay` and `at`.
+  - Max **24 hours** ahead; max **10 enqueues per module run** (`LIMIT_EXCEEDED`).
+  - **At-most-once execution**: No automatic retries on uncaught throws, no task IDs, and no cancel/list API. Waiting tasks survive deploys and execute the code deployed when they start.
+  - To retry or continue long jobs, let the task re-enqueue itself (`tasks.enqueue(ctx.task.name, { cursor }, { delay })`). To cancel, check a database or `kv` marker when the task starts.
+
+---
+
+## 8. Logging (`console`)
 
 - `console.log`, `console.info`, `console.warn`, and `console.error` are available globally.
 - During `npx tgcloud run` (or when testing in `@BotFather`), console output is captured and displayed alongside the execution duration and return value.

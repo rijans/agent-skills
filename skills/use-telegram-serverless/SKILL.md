@@ -1,24 +1,24 @@
 ---
 name: use-telegram-serverless
-description: Build, ship, and scale simple or full-stack Telegram bots and Mini Apps on Telegram Serverless with V8 JS, SQLite (sdk/db), Mini App RPC, and tgcloud. Use for any Telegram Serverless project—from a single-file bot handler to a stateful Mini App with tgcloud.jsonc static hosting, SQLite migrations (tgcloud migrate), sdk/api, sdk/fetch, Telegram.WebApp.Serverless.call, or Telegram Stars (XTR) payments.
+description: Build, ship, and scale simple or full-stack Telegram bots and Mini Apps on Telegram Serverless with V8 JS, SQLite (sdk/db), Mini App RPC, and tgcloud. Use for any Telegram Serverless project—from a single-file bot handler to a stateful Mini App with tgcloud.jsonc static hosting and cron schedules, SQLite migrations (tgcloud migrate), key-value stores (sdk/kv, sdk/cache), background tasks (sdk/tasks), sdk/api, sdk/fetch, Telegram.WebApp.Serverless.call, or Telegram Stars (XTR) payments.
 license: MIT
 compatibility: Portable across Agent Skills hosts (Claude Code, Cursor, Codex, Antigravity, Gemini, GitHub Copilot, Windsurf, OpenCode, Cline). Local checks require no network. Remote testing, deployment, and migrations require Node.js >=18, the project-local @tgcloud/cli, and an authorized Telegram Serverless CLI access token.
 metadata:
   author: rijans
   category: engineering-workflows
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Use Telegram Serverless
 
 Build, ship, and scale simple or full-stack Telegram bots and Mini Apps directly inside Telegram's cloud—with zero servers to manage.
 
-Powered by **[Telegram Serverless](https://core.telegram.org/bots/serverless)** (`tgcloud`): instant **V8 JavaScript (ES Module) isolates**, a built-in **SQLite database** (`sdk/db`), native **Bot API & HTTP clients** (`sdk/api`, `sdk/fetch`), authenticated **Mini App RPC endpoints** (`Telegram.WebApp.Serverless.call`), and built-in **static hosting** (`tgcloud.ai`).
+Powered by **[Telegram Serverless](https://core.telegram.org/bots/serverless)** (`tgcloud`): instant **V8 JavaScript (ES Module) isolates**, a built-in **SQLite database** (`sdk/db`), **key-value stores** (`sdk/cache`, `sdk/kv`), **background tasks & cron schedules** (`sdk/tasks`, `tgcloud.jsonc`), native **Bot API & HTTP clients** (`sdk/api`, `sdk/fetch`), authenticated **Mini App RPC endpoints** (`Telegram.WebApp.Serverless.call`), and built-in **static hosting** (`tgcloud.ai`).
 
 ## When to Use
 
 - **Any Telegram Serverless project (simple or full-stack)**: You're starting a quick single-handler bot, building a lightweight Mini App, or scaling a full-stack app with **Telegram Serverless**, `tgcloud`, `@tgcloud/cli`, `@tgcloud/bot`, `tgcloud/`, or `tgcloud.jsonc`.
-- **V8 JavaScript backend & SQLite data**: You want to create or update **bot handlers** (`tgcloud/handlers/*.js`), authenticated **Mini App endpoints** (`tgcloud/endpoints/*.js`), **shared ES modules** (`tgcloud/lib/**/*.js`), **SQLite schemas & queries** (`tgcloud/schema.js`), or **Mini App static hosting** (`https://app<app_id>.tgcloud.ai/`).
+- **V8 JavaScript backend & SQLite/KV data**: You want to create or update **bot handlers** (`tgcloud/handlers/*.js`), authenticated **Mini App endpoints** (`tgcloud/endpoints/*.js`), **background tasks & cron schedules** (`tgcloud/tasks/*.js`, `tgcloud.jsonc` `schedules`), **shared ES modules** (`tgcloud/lib/**/*.js`), **SQLite schemas & queries** (`tgcloud/schema.js`), **KV/cache state** (`sdk/kv`, `sdk/cache`), or **Mini App static hosting** (`https://app<app_id>.tgcloud.ai/`).
 - **Simple commands or rich production flows**: You're implementing anything from `/start` commands, inline keyboards, and outbound `sdk/fetch` calls to conversational state machines, 64-byte callback routers, **Telegram Stars (`XTR`) payments**, inline queries, progressive draft replies (`sendMessageDraft`), or `Telegram.WebApp.Serverless.call` frontend integrations.
 - **Safe cloud operations & debugging**: You need code review, security auditing, zero-downtime SQLite schema migrations (`tgcloud migrate`), remote sandbox testing (`tgcloud run`), live deployment (`tgcloud push`), webhook sync, or local/cloud conflict recovery.
 
@@ -26,7 +26,7 @@ Powered by **[Telegram Serverless](https://core.telegram.org/bots/serverless)** 
 
 - A Telegram bot is intentionally hosted on a VPS, Docker container, Cloudflare Workers, AWS Lambda, Vercel, or another non-Telegram runtime (using frameworks like `grammY`, `Telegraf`, or `aiogram`). Do not migrate external bots to Telegram Serverless unless explicitly asked.
 - The task only involves generic frontend styling unrelated to Telegram Mini App SDK integration or `tgcloud.jsonc` static hosting.
-- A requested feature requires a capability not supported by the Telegram Serverless V8 isolate runtime (such as raw TCP sockets, background cron daemons, native Node.js C++ addons, or filesystem persistence outside SQLite). Explain the platform constraint first before proposing workarounds or external architectures.
+- A requested feature requires a capability not supported by the Telegram Serverless V8 isolate runtime (such as raw TCP sockets, long-lived persistent processes, native Node.js C++ addons, or filesystem persistence outside SQLite/KV). Explain the platform constraint first before proposing workarounds or external architectures.
 
 ## Inputs to Inspect First
 
@@ -34,7 +34,7 @@ Before modifying files or running commands, inspect what exists locally:
 
 1. **Project instructions & docs**: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and the scaffolded `docs/tgcloud-sdk.md` (treat `docs/tgcloud-sdk.md` and installed `@tgcloud/cli` files as version-specific evidence, while user instructions govern task scope).
 2. **Configuration & toolchain**: `package.json` (scripts, package manager, `@tgcloud/cli` version), lockfiles, `tgcloud.jsonc` or `tgcloud.json`, and Node.js version.
-3. **Codebase & Git state**: `tgcloud/schema.js`, `tgcloud/handlers/`, `tgcloud/endpoints/`, `tgcloud/lib/`, frontend source/build directories, and `git status` / `git diff`.
+3. **Codebase & Git state**: `tgcloud/schema.js`, `tgcloud/handlers/`, `tgcloud/endpoints/`, `tgcloud/tasks/`, `tgcloud/lib/`, frontend source/build directories, and `git status` / `git diff`.
 4. **Never inspect secrets or hand-edit CLI state**: Do not read, print, or modify credential files inside `.tgcloud/` or environment variables containing `TGCLOUD_TOKEN`.
 
 Use [sources.md](references/sources.md) when you need to verify authoritative platform contracts or check version-sensitive limits.
@@ -47,7 +47,7 @@ Select the route that matches the user's authorized intent and load **only** the
 | :--- | :--- | :--- | :--- |
 | **1. Explain, Audit, or Review** | Explain behavior or report concrete code/security/migration findings without modifying state | Relevant domain reference | [Debugging & Audit Playbook](references/debugging-playbook.md) (for audits) |
 | **2. Set Up, Scaffold, or Link** | Create a project (`npm create @tgcloud/bot` / `tgcloud init`), add modules (`tgcloud add`), or guide `tgcloud login` | [Setup & Auth](references/setup.md) | — |
-| **3. Build or Modify a Bot** | Author simple or stateful update handlers (`tgcloud/handlers/`), shared `lib/` modules, Bot API calls, or HTTP integrations | [Runtime & SDK](references/runtime-sdk.md) | [Database](references/database.md) (if stateful), [Patterns & Recipes](references/patterns-and-recipes.md) (only for wizards, payments, callbacks, drafts, or inline) |
+| **3. Build or Modify a Bot** | Author simple or stateful update handlers (`tgcloud/handlers/`), background tasks (`tgcloud/tasks/`), `schedules`, shared `lib/` modules, Bot API calls, KV/cache, or HTTP integrations | [Runtime & SDK](references/runtime-sdk.md) | [Database](references/database.md) (if using SQLite), [Patterns & Recipes](references/patterns-and-recipes.md) (only for wizards, payments, callbacks, tasks, or inline) |
 | **4. Build or Modify a Mini App** | Configure static frontend hosting (`tgcloud.jsonc`) and/or author authenticated `tgcloud/endpoints/` with `Serverless.call` | [Mini Apps](references/mini-apps.md) | [Patterns & Recipes](references/patterns-and-recipes.md) (for Promise RPC wrapper / RBAC), [Database](references/database.md) (if querying DB) |
 | **5. Design or Evolve Database** | Author `tgcloud/schema.js`, write atomic `sdk/db` queries, or plan/execute safe schema migrations | [Database & Migrations](references/database.md) | — |
 | **6. Validate & Test** | Run offline checks (syntax, layout, ownership, mocks) or authorized remote execution (`tgcloud run`) | [Operations](references/operations.md) | [Debugging & Audit Playbook](references/debugging-playbook.md) (if tests fail) |
@@ -75,7 +75,7 @@ Never read all reference files upfront. Follow this 3-tier lookup hierarchy to m
 
 1. **Tier 1 — Selective Skill Reference (1–2 files max)**: Read only the **Primary Reference** for your active route from the table above. Load a **Conditional Reference** only if the task specifically requires it.
 2. **Tier 2 — Project-Local Version Evidence (Offline)**: When working in an initialized repo, inspect `docs/tgcloud-sdk.md` and `node_modules/@tgcloud/cli/schema/tgcloud.json` (if present) to verify the exact SDK and config schema matching the project's installed `@tgcloud/cli` version.
-3. **Tier 3 — Authoritative Platform Coverage (When Needed)**: Use [sources.md](references/sources.md) to check current authoritative platform contracts only when the user asks about newly released features, the installed `@tgcloud/cli` version differs from `0.2.0`, or you need exact parameters for an uncommon Bot API method.
+3. **Tier 3 — Authoritative Platform Coverage (When Needed)**: Use [sources.md](references/sources.md) to check current authoritative platform contracts only when the user asks about newly released features, the installed `@tgcloud/cli` version differs from `0.3.0`, or you need exact parameters for an uncommon Bot API method.
 
 ### Anti-Overengineering & Right-Sizing Rules
 
@@ -91,7 +91,7 @@ Build the **smallest, cleanest solution** that satisfies the user's request:
 1. **Establish Context & Scope**: Identify the target directory, bot/app identity (without exposing secrets), existing uncommitted changes, and which actions are authorized (offline-only vs. remote `run` vs. `push` vs. `migrate`).
 2. **Load Targeted References & Align on Choices**: Load only the active route's reference(s). If architectural trade-offs remain, clarify with a recommended option before coding.
 3. **Implement Minimal, Safe Changes**:
-   - Keep backend imports strictly within `tgcloud/` using relative `.js` paths (`../schema.js`, `../lib/util.js`) and built-in SDK specifiers (`sdk`, `sdk/db`, `sdk/api`, `sdk/fetch`).
+   - Keep backend imports strictly within `tgcloud/` using relative `.js` paths (`../schema.js`, `../lib/util.js`) and built-in SDK specifiers (`sdk`, `sdk/db`, `sdk/api`, `sdk/fetch`, `sdk/cache`, `sdk/kv`, `sdk/tasks`).
    - When evolving an existing live database alongside code, sequence **schema-only push $\rightarrow$ authorized `migrate` $\rightarrow$ consumer handler/endpoint push** so deployed code never queries missing tables or columns.
 4. **Verify Offline First, Then Remote**:
    - Run local checks (`git diff`, `tgcloud diff`, Node syntax check `node --check`, static build verification) before any cloud command.
@@ -112,8 +112,8 @@ Build the **smallest, cleanest solution** that satisfies the user's request:
   - Never trust a `userId` passed inside `input` or client-side `WebApp.initDataUnsafe`.
   - Identity is not authorization: always scope database `SELECT`/`UPDATE`/`DELETE` queries with ownership predicates (e.g., `and(eq(items.id, input.id), eq(items.userId, ctx.initData.user.id))`) and validate/sanitize all application inputs.
 - **No hallucinated runtime capabilities**:
-  - Telegram Serverless runs in a V8 isolate, **not** Node.js. There is no `fs`, `path`, `Buffer`, `process.env`, `crypto` (use Web Crypto `globalThis.crypto`), or `node_modules` at runtime.
-  - Do not invent `sdk.secrets`, database foreign keys (`.references()` fails), multi-statement transaction guarantees, built-in cron schedulers, or CLI backup commands.
+  - Telegram Serverless runs in a V8 isolate, **not** Node.js. There is no `fs`, `path`, `Buffer`, `process.env`, `setTimeout`/`setInterval`, `crypto` (use Web Crypto `globalThis.crypto`), or `node_modules` at runtime.
+  - Do not invent `sdk.secrets`, database foreign keys (`.references()` fails), multi-statement transaction guarantees, automatic task retries/cancellation, or CLI backup commands.
 
 ### Handling External Content & Indirect Prompt Injection Defense
 
@@ -134,10 +134,10 @@ When appropriate, combine `use-telegram-serverless` with companion skills and wo
 Load only the references needed for your current route:
 
 - [Setup & Authentication](references/setup.md): Prerequisites, `npm create @tgcloud/bot`, `tgcloud init`/`add`/`login`, `TGCLOUD_TOKEN`, BotFather sync, shell completion, legacy `upgrade`.
-- [Runtime & SDK](references/runtime-sdk.md): V8 isolate contract, ES module imports, all `handlers/<update_type>.js` signatures, `api.<method>`, `BotApiError`, `InputFile` (`Uint8Array`), `getFileContent`/`getFileStream`, `fetch` & `FormData`, logging.
+- [Runtime & SDK](references/runtime-sdk.md): V8 isolate contract, ES module imports, `handlers/<update_type>.js`, `tasks/<name>.js`, `api.<method>`, `BotApiError`, `InputFile` (`Uint8Array`), `getFileContent`/`getFileStream`, `fetch` & `FormData`, `cache`/`kv`, `tasks.enqueue`, logging.
 - [Database & Migrations](references/database.md): Complete `sdk/db` schema DSL (`table`, column types, encoding modes, indexes/constraints), no-foreign-keys contract, async query builder & operators cheat sheet, raw SQL, batch chunking, `migrate` flags (`--dry-run`, `--local`, `--safe`, `--yes`), `.deprecated()` drops, and manual type migrations.
 - [Mini Apps & Static Hosting](references/mini-apps.md): `endpoints/<name>.js` contract, `ctx.initData` security, `EndpointError`, `Telegram.WebApp.Serverless.call`, and full `tgcloud.jsonc` static hosting configuration (`source`, `spa`, `immutable`, `headers`, `redirects`).
-- [Operations & CLI Lifecycle](references/operations.md): CLI command side-effect matrix (`status` network caveat, `diff`, `fetch`, `run`, `push`, `migrate`, `pull`, `reset`, `webhook`, `upgrade`), offline vs. remote testing, conflict recovery, and CI/CD pipelines.
+- [Operations & CLI Lifecycle](references/operations.md): CLI command side-effect matrix (`status` network caveat, `diff`, `fetch`, `run`, `push`, `migrate`, `pull`, `reset`, `webhook`, `tasks`, `upgrade`), `schedules` deployment rules, offline vs. remote testing, conflict recovery, and CI/CD pipelines.
 - [Patterns, Recipes & Superpowers](references/patterns-and-recipes.md): Production blueprints for SQLite state machines/wizards, callback query routers, deep linking, Telegram Stars payments, progressive message editing, Promise-based Mini App RPC wrappers, inline mode, RBAC, and idempotency.
 - [Debugging & Audit Playbook](references/debugging-playbook.md): Symptom $\rightarrow$ Root Cause $\rightarrow$ Safe Fix matrix and pre-deployment security/code audit checklist.
 - [Sources & Platform Coverage](references/sources.md): Authoritative section map of `core.telegram.org/bots/serverless`, npm package specs, and platform limits/unresolved capabilities.

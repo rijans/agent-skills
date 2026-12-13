@@ -46,7 +46,7 @@ npx tgcloud init
 
 ---
 
-## 3. Project Anatomy (CLI `>=0.2.0`)
+## 3. Project Anatomy (CLI `>=0.3.0`)
 
 ```text
 my-bot/
@@ -56,6 +56,8 @@ my-bot/
 │  │  └─ callback_query.js   # Handles 'callback_query' updates
 │  ├─ endpoints/             # Mini App RPC endpoints — FLAT directory (one level only)
 │  │  └─ getProfile.js       # Called via Telegram.WebApp.Serverless.call('getProfile', ...)
+│  ├─ tasks/                 # Background tasks — FLAT directory (one level only)
+│  │  └─ sendReminder.js     # Enqueued via tasks.enqueue('sendReminder', ...) or schedules
 │  ├─ lib/                   # Shared helper modules — subdirectories ALLOWED
 │  │  ├─ format.js
 │  │  └─ payments/stars.js
@@ -63,7 +65,7 @@ my-bot/
 ├─ docs/
 │  └─ tgcloud-sdk.md         # Auto-scaffolded SDK reference for humans and AI agents
 ├─ AGENTS.md                 # Auto-scaffolded AI orientation guide (preserve custom edits)
-├─ tgcloud.jsonc             # Project & Mini App static hosting configuration
+├─ tgcloud.jsonc             # Project config (Mini App static hosting & cron schedules)
 ├─ package.json
 └─ .tgcloud/                 # CLI state & credentials (git-ignored; NEVER read or edit manually)
 ```
@@ -76,6 +78,7 @@ Use `npx tgcloud add` to create a starter module with documented comments:
 npx tgcloud add handlers/callback_query
 npx tgcloud add handlers/inline_query
 npx tgcloud add endpoints/saveSettings
+npx tgcloud add tasks/sendReminder
 npx tgcloud add lib/auth/permissions
 ```
 

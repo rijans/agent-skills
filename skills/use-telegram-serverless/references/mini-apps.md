@@ -179,7 +179,7 @@ Telegram Serverless hosts your Mini App's static build output at:
 
 Configure static hosting in `tgcloud.jsonc` (JSON with comments) or strict `tgcloud.json` at the project root.
 
-### Complete `tgcloud.jsonc` Schema (`@tgcloud/cli@0.2.0`)
+### Complete `tgcloud.jsonc` `static` Schema (`@tgcloud/cli@0.3.0`)
 
 ```jsonc
 {

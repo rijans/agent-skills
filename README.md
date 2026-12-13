@@ -205,10 +205,10 @@ See [the skill](skills/humanize-text/SKILL.md) and its [examples](examples/human
 
 Build, ship, and scale simple or full-stack Telegram bots and Mini Apps directly inside [Telegram Serverless](https://core.telegram.org/bots/serverless)—with zero servers to manage:
 
-- **V8 JavaScript Runtime & Native SDK**: Instant ES module isolates (`tgcloud/handlers/*.js`, `tgcloud/endpoints/*.js`, `tgcloud/lib/**/*.js`) powered by built-in `sdk/api` (Bot API), `sdk/fetch` (outbound HTTP), and `Uint8Array` / `InputFile` binary helpers.
+- **V8 JavaScript Runtime & Native SDK**: Instant ES module isolates (`tgcloud/handlers/*.js`, `tgcloud/endpoints/*.js`, `tgcloud/tasks/*.js`, `tgcloud/lib/**/*.js`) powered by built-in `sdk/api` (Bot API), `sdk/fetch` (outbound HTTP), `sdk/kv` & `sdk/cache`, `sdk/tasks`, and `Uint8Array` / `InputFile` binary helpers.
 - **Built-In SQLite Database & Safe Migrations**: Declarative schema DSL (`tgcloud/schema.js`), atomic queries and upserts (`sdk/db`), application-level relational integrity (no foreign keys), `.deprecated()` two-phase drops, and zero-downtime migration sequencing (`tgcloud migrate`).
-- **Simple Commands to Full-Stack Mini Apps**: Supports everything from a 10-line `/start` bot to authenticated Mini App RPC endpoints (`Telegram.WebApp.Serverless.call`), `tgcloud.jsonc` static hosting (`tgcloud.ai`), SQLite state machines, 64-byte callback routers, **Telegram Stars (`XTR`) payments**, inline mode, and progressive draft replies.
-- **Safe Cloud Operations & Guardrails**: Clear separation between offline checks (`tgcloud diff`), remote sandbox testing (`tgcloud run`), live deployment (`tgcloud push`), conflict recovery, and zero-trust Mini App ownership verification (`ctx.initData.user.id`).
+- **Simple Commands to Full-Stack Mini Apps**: Supports everything from a 10-line `/start` bot to authenticated Mini App RPC endpoints (`Telegram.WebApp.Serverless.call`), `tgcloud.jsonc` static hosting & UTC cron `schedules` (`tgcloud.ai`), `sdk/kv` or SQLite state machines, 64-byte callback routers, **Telegram Stars (`XTR`) payments**, inline mode, and progressive draft replies.
+- **Safe Cloud Operations & Guardrails**: Clear separation between offline checks (`tgcloud diff`), remote sandbox testing (`tgcloud run`), queue/schedule inspection (`tgcloud tasks`), live deployment (`tgcloud push`), conflict recovery, and zero-trust Mini App ownership verification (`ctx.initData.user.id`).
 
 See [the skill](skills/use-telegram-serverless/SKILL.md) and its [examples](examples/use-telegram-serverless/) for details.
 
@@ -216,7 +216,7 @@ See [the skill](skills/use-telegram-serverless/SKILL.md) and its [examples](exam
 
 Build, ship, and test Telegram bots directly inside [Telegram Serverless](https://core.telegram.org/bots/serverless)—laser-focused on bot handlers, stateful conversations, and Stars payments:
 
-- **Progressive Bot Architecture**: Native flat update handlers (`tgcloud/handlers/message.js`, `callback_query.js`, `pre_checkout_query.js`) for lightweight command bots, scaling to modular feature handlers (`tgcloud/lib/`) and persistent SQLite session state for multi-step wizards.
+- **Progressive Bot Architecture**: Native flat update handlers (`tgcloud/handlers/message.js`, `callback_query.js`, `pre_checkout_query.js`) and background tasks (`tgcloud/tasks/*.js` + `tgcloud.jsonc` `schedules`) for lightweight command bots, scaling to modular feature handlers (`tgcloud/lib/`), `sdk/kv` Dialog Sessions, `sdk/cache` rate limits, and persistent SQLite state.
 - **Interactive Keyboards & 64-Byte Callback Routers**: Inline buttons, reply markups, menu buttons, and compact payload encoding pattern (`<prefix>:<action>:<id>`) with immediate `answerCallbackQuery` acknowledgment.
 - **Telegram Stars (`XTR`) Digital Payments**: Native Stars invoice dispatch (`sendInvoice`), `<10s` pre-checkout verification (`answerPreCheckoutQuery`), and fulfillment ledgering in SQLite (`successful_payment`).
 - **Binary Media & Documents**: In-memory binary uploads via `Uint8Array` and `InputFile`, CDN asset downloads, and outbound media streaming.

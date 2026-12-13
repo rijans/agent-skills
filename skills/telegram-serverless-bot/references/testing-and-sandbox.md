@@ -9,11 +9,13 @@ This reference outlines how to test bot handlers using mock Telegram updates, de
 Always maintain strict separation between offline code analysis, sandbox execution, and live production deployment:
 
 ```text
-[Local Verification]    -> node --check tgcloud/handlers/*.js
-[Local Diff]            -> npx @tgcloud/cli diff
-[Sandbox Test]          -> npx @tgcloud/cli run handlers/message '<payload>' [--ctx '<ctx>']
-[Production Migrate]    -> npx @tgcloud/cli migrate (Requires User Approval!)
-[Production Deploy]     -> npx @tgcloud/cli push    (Requires User Approval!)
+[Local Verification]    -> node --check tgcloud/**/*.js
+[Local Diff]            -> npx tgcloud diff
+[Sandbox Test]          -> npx tgcloud run handlers/message '<payload>' [--ctx '<ctx>']
+[Sandbox Task Test]     -> npx tgcloud run tasks/<name> '<input>' [--ctx '{ task: { name: "<name>" } }']
+[Queue & Schedules]     -> npx tgcloud tasks
+[Production Migrate]    -> npx tgcloud migrate (Requires User Approval!)
+[Production Deploy]     -> npx tgcloud push    (Requires User Approval!)
 ```
 
 ---
@@ -44,10 +46,17 @@ npx tgcloud run handlers/callback_query '{ id: "cb_test_1", data: "cmd:ping", me
 
 # 3. Test pre-checkout payment approval in handlers/pre_checkout_query
 npx tgcloud run handlers/pre_checkout_query '{ id: "pcq_1", currency: "XTR", total_amount: 100, invoice_payload: "order:premium_pass" }'
+
+# 4. Test a background task directly (bypasses the queue; pass --ctx if reading ctx.task)
+npx tgcloud run tasks/sendReminder '{ chatId: 12345678, text: "Reminder!" }' \
+  --ctx '{ task: { name: "sendReminder" } }'
+
+# 5. Inspect live task queue counters and cron schedules (UTC)
+npx tgcloud tasks
 ```
 
 > [!WARNING]
-> `tgcloud run` bundles your local `tgcloud/` modules and executes them against your **real database and real Bot API**. If your handler calls `api.sendMessage` or `db.delete`, that message will actually be sent and database changes will persist.
+> `tgcloud run` bundles your local `tgcloud/` modules and executes them against your **real database, `kv`, `cache`, task queue, and real Bot API**. If your handler calls `api.sendMessage`, `db.delete`, or `tasks.enqueue`, that message is sent, rows are deleted, and a real task is queued (running the **deployed** task code).
 
 ---
 
@@ -105,4 +114,9 @@ Before deploying:
 4. Request explicit user permission and deploy to production:
    ```bash
    npx tgcloud push
+   ```
+   *(Note: `schedules` declared in `tgcloud.jsonc` are deployed **only** by a full `npx tgcloud push`, not by targeted pushes naming files or folders.)*
+5. Verify task queue and schedules (if using `tgcloud/tasks/` or `schedules`):
+   ```bash
+   npx tgcloud tasks
    ```

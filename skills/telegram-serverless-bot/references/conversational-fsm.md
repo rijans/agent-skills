@@ -2,7 +2,39 @@
 
 Because Telegram Serverless executes in stateless V8 isolates that spin up and down on demand, in-memory state (`let userState = {}`) is lost between webhook events.
 
-Multi-step conversational wizards (registration forms, surveys, booking flows, checkout steps) must persist state in the built-in SQLite database using the query builder (`db` from `sdk`, schema from `sdk/db`).
+Multi-step conversational wizards (registration forms, surveys, booking flows, checkout steps) must persist state outside isolate memory—either in **`sdk/kv`** (fast, schema-free Dialog Sessions with built-in TTL) or in the **built-in SQLite database (`sdk/db`)** when you need relational queries, sorting, or counting across users.
+
+---
+
+## 0. Fast Schema-Free Dialog Sessions (`sdk/kv` — Recommended for Ephemeral Wizards)
+
+For conversational steps that do not need SQL joins or analytics, `sdk/kv` avoids database migrations and supports automatic expiration (`ttl` up to 30 days / `2,592,000` seconds):
+
+```javascript
+// tgcloud/lib/kvSession.js
+import { kv } from "sdk/kv";
+
+const SESSION_TTL_SECONDS = 3600; // 1 hour expiration
+
+export async function getKvSession(chatId) {
+  return await kv.get(`session:${chatId}`); // null when missing or expired
+}
+
+export async function setKvSession(chatId, state, step, data = {}) {
+  await kv.set(
+    `session:${chatId}`,
+    { state, step, data },
+    { ttl: SESSION_TTL_SECONDS }
+  );
+}
+
+export async function clearKvSession(chatId) {
+  await kv.delete(`session:${chatId}`);
+}
+```
+
+- Keys must be 1–128 chars from `A-Z a-z 0-9 _ - . : /`, and JSON values max 64 KB.
+- When using `kv` for concurrent step updates, prefer `kv.compareAndSwap` or guard against duplicate `update_id`s.
 
 ---
 

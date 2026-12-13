@@ -100,16 +100,18 @@ For complex bots, separate domain logic cleanly under `tgcloud/lib/`:
 ```text
 tgcloud/
 ├── handlers/
-│   ├── message.js               # Message update entrypoint
-│   ├── callback_query.js        # Inline button entrypoint
-│   └── pre_checkout_query.js    # Stars checkout approval entrypoint
+│   ├── message.js               # Message update entrypoint (flat)
+│   ├── callback_query.js        # Inline button entrypoint (flat)
+│   └── pre_checkout_query.js    # Stars checkout approval entrypoint (flat)
+├── tasks/
+│   └── drainOutbox.js           # Background tasks (flat, invoked by tasks.enqueue or schedules)
 ├── lib/
 │   ├── commands/                # Command handlers (/start, /profile, /settings)
 │   │   ├── start.js
 │   │   └── help.js
 │   ├── callbacks/               # Callback query action handlers
 │   │   └── router.js
-│   └── session.js               # SQLite session helpers
+│   └── session.js               # sdk/kv or SQLite session helpers
 └── schema.js                    # Persistent SQLite tables
 ```
 

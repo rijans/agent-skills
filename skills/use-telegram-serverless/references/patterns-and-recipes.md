@@ -6,9 +6,30 @@ Read this reference when architecting or implementing non-trivial bots and Mini 
 
 ## Priority Tier 1: Core Bot Architecture & State Management
 
-### 1. Multi-Step Conversational State Machines / Wizards (SQLite-Backed)
+### 1. Multi-Step Conversational State Machines / Wizards (`sdk/kv` or SQLite)
 
-Because each Telegram Serverless invocation runs in a stateless V8 isolate, never store multi-step conversation state (e.g., "waiting for user to send their email") in global JavaScript variables. Persist session state in SQLite:
+Because each Telegram Serverless invocation runs in a stateless V8 isolate, never store multi-step conversation state in global JavaScript variables.
+
+- **Option A — `sdk/kv` (Recommended for ephemeral Dialog Sessions)**: No schema or `tgcloud migrate` required; supports optional `ttl` (up to 30 days) for automatic expiration:
+  ```js
+  // tgcloud/lib/kvSessions.js
+  import { kv } from 'sdk/kv';
+
+  const SESSION_TTL = 3600; // 1 hour
+
+  export async function getSession(chatId) {
+    return (await kv.get(`session:${chatId}`)) ?? { step: 'idle', draft: {} };
+  }
+
+  export async function setSession(chatId, step, draft = {}) {
+    await kv.set(`session:${chatId}`, { step, draft }, { ttl: SESSION_TTL });
+  }
+
+  export async function clearSession(chatId) {
+    await kv.delete(`session:${chatId}`);
+  }
+  ```
+- **Option B — SQLite-Backed (`sdk/db`)**: Use when you need relational queries, sorting, or counting across sessions:
 
 ```js
 // tgcloud/schema.js
@@ -165,6 +186,19 @@ export default async function (query) {
 ### 4. Update Idempotency & Rate-Limiting / Anti-Flood
 
 To prevent duplicate execution (e.g., if a slow external API causes a retry) or user spam:
+
+- **Fast Ephemeral Anti-Flood & Locks (`sdk/cache`)**:
+  ```js
+  import { cache } from 'sdk/cache';
+
+  // Atomic per-user rate limit (max 20 messages per 60s)
+  const hits = await cache.incr(`flood:${userId}`, 1, { ttl: 60 });
+  if (hits > 20) return;
+
+  // Distributed short-lived lock (e.g. prevent concurrent task drain)
+  if (!(await cache.add('lock:drain', 1, { ttl: 30 }))) return;
+  ```
+- **Durable Idempotency (`sdk/db`)**: Use SQLite for financial or exactly-once update tracking:
 
 ```js
 // tgcloud/schema.js
@@ -435,13 +469,14 @@ export default async function (inlineQuery) {
 
 ---
 
-### 10. Workarounds for Platform Constraints
+### 10. Workarounds & Native Patterns for Platform Constraints
 
 | Platform Constraint | Recommended Pattern on Telegram Serverless |
 | :--- | :--- |
 | **No Foreign Keys (`ON DELETE CASCADE`)** | Write explicit delete helpers in `tgcloud/lib/` that delete child rows first (`await db.delete(childTable).where(eq(childTable.parentId, id)).run()`) before deleting the parent row. |
-| **No Built-In Cron / Scheduler** | Use **lazy evaluation** (compute expired states or daily resets on the user's next interaction using `unixepoch()` timestamps in SQLite). |
-| **No Public Unauthenticated HTTP Webhook Ingress** | `endpoints/` require Mini App `initData`. Do not attempt to point external webhooks (Stripe, GitHub) at `endpoints/`. Use native Telegram Payments / Stars (`pre_checkout_query`) or poll/verify external state on user interaction via `sdk/fetch`. |
+| **No `setTimeout` / >24h Delays / Per-User Schedules** | Use `tasks.enqueue(name, input, { delay })` for delays $\le 24\text{h}$. For longer waits or per-user schedules, store `run_after` timestamps in SQLite (`sdk/db`) and let a `tgcloud.jsonc` cron schedule (`schedules`) poll due rows. |
+| **10 Enqueues/Run & No Automatic Task Retries** | Process work in batches (e.g., 25 rows/run) and let the task re-enqueue itself (`tasks.enqueue(ctx.task.name, { cursor }, { delay })`). On Bot API `429`, re-enqueue with `{ delay: err.parameters.retry_after }`. |
+| **No Public Unauthenticated HTTP Webhook Ingress** | `endpoints/` require Mini App `initData`. Do not attempt to point external webhooks (Stripe, GitHub) at `endpoints/`. Use native Telegram Payments / Stars (`pre_checkout_query`) or poll/verify external state on user interaction/schedule via `sdk/fetch`. |
 | **No `node_modules` in `tgcloud/`** | Keep backend helpers zero-dependency inside `tgcloud/lib/`. If you need complex client-side formatting or charting, run it in the Mini App frontend (which has a standard Vite/bundler build step) or generate lightweight SVG/CSV bytes in `tgcloud/lib/` and wrap in `InputFile`. |
 
 ---
