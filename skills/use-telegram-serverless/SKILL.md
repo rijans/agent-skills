@@ -171,3 +171,10 @@ Structure your response to match the task:
 - **Missing CLI, Node.js, or authentication**: Report the exact missing prerequisite, complete all possible offline file edits and local checks, and provide the exact command for the user to run once authenticated. Do not run `npx` commands that silently download packages during a read-only audit.
 - **Local vs. Cloud revision conflict**: Stop immediately. Do not run `push --force` or `reset`. Preserve the local working tree, run `tgcloud fetch` + `tgcloud diff` (when authorized), and present the divergence for user decision.
 - **Unsupported platform capability**: Cite [sources.md](references/sources.md), pause the dependent step, and offer a documented Telegram Serverless workaround (from [patterns-and-recipes.md](references/patterns-and-recipes.md)) before suggesting external hosting.
+
+## Reference Starter Template
+
+When starting a new Telegram Serverless (`@tgcloud/cli@0.3.0`) bot or Mini App from scratch, or when looking for production reference implementations (Rate Gate + SQLite Outbox, per-`(chatId, userId)` `sdk/kv` Dialog Sessions, `sdk/tasks` reminders, Telegram Stars `XTR` + 30-day recurring subscriptions, verified `initData` Mini App `endpoints/`, and offline `node:test` `sdk/*` mocks), you can reference or fork:
+
+- **Repository:** [SentinelBotsLabs/telegram-serverless-bot](https://github.com/SentinelBotsLabs/telegram-serverless-bot) (MIT)
+- **Site & Live Demo:** [sentinelbotslabs.github.io/telegram-serverless-bot](https://sentinelbotslabs.github.io/telegram-serverless-bot/) · [@GramServerlessBot](https://t.me/GramServerlessBot)

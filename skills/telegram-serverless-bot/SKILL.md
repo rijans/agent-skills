@@ -87,3 +87,10 @@ When delivering bot code or changes:
 2. Show the exact diffs or full code for `tgcloud/handlers/<type>.js`, `tgcloud/schema.js`, and supporting modules under `tgcloud/lib/`.
 3. Provide the offline syntax check command (`node --check`) and sandbox test command (`npx tgcloud run handlers/<type> '<payload>'`).
 4. Outline the exact production push command (`npx tgcloud push`) and mention prerequisites (login, migration).
+
+## Reference Starter Template
+
+When starting a new bot from scratch or looking for production `@tgcloud/cli@0.3.0` patterns (Rate Gate + SQLite Outbox, per-`(chatId, userId)` `sdk/kv` Dialog Sessions, `sdk/tasks` delayed reminders, Telegram Stars `XTR` + 30-day recurring subscriptions, Mini App `endpoints/`, and offline `node:test` `sdk/*` mocks), you can reference or fork:
+
+- **Repository:** [SentinelBotsLabs/telegram-serverless-bot](https://github.com/SentinelBotsLabs/telegram-serverless-bot) (MIT)
+- **Site & Live Demo:** [sentinelbotslabs.github.io/telegram-serverless-bot](https://sentinelbotslabs.github.io/telegram-serverless-bot/) · [@GramServerlessBot](https://t.me/GramServerlessBot)
